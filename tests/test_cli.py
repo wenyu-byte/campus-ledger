@@ -1,3 +1,4 @@
+import csv
 from contextlib import closing
 from datetime import date
 
@@ -167,4 +168,49 @@ def test_stats_defaults_to_current_month(db, capsys):
 @pytest.mark.parametrize("month", ["2026-13", "2026-00", "2026-1", "202612", "2026-12-01", "abc"])
 def test_stats_rejects_bad_month(db, capsys, month):
     assert run(db, "stats", "-m", month) == 2
+    assert capsys.readouterr().err.startswith("错误：")
+
+
+# ---------- export ----------
+
+
+def exported_rows(path):
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        return list(csv.reader(file))
+
+
+def test_export_all_records_oldest_first(db, tmp_path, capsys):
+    add_december_sample(db)
+    capsys.readouterr()
+    out = tmp_path / "all.csv"
+
+    assert run(db, "export", str(out)) == 0
+    assert capsys.readouterr().out.strip() == f"已导出 4 条记录到 {out}"
+    assert exported_rows(out) == [
+        ["日期", "分类", "金额(元)", "说明"],
+        ["2026-11-30", "餐饮", "8.00", "奶茶"],
+        ["2026-12-01", "餐饮", "12.50", "午饭"],
+        ["2026-12-02", "餐饮", "12.00", "晚饭"],
+        ["2026-12-03", "学习", "45.00", "教材"],
+    ]
+
+
+def test_export_one_month(db, tmp_path, capsys):
+    add_december_sample(db)
+    out = tmp_path / "nov.csv"
+
+    assert run(db, "export", str(out), "-m", "2026-11") == 0
+    assert exported_rows(out)[1:] == [["2026-11-30", "餐饮", "8.00", "奶茶"]]
+
+
+def test_export_rejects_bad_month_and_writes_no_file(db, tmp_path, capsys):
+    out = tmp_path / "bad.csv"
+    assert run(db, "export", str(out), "-m", "2026-13") == 2
+    assert capsys.readouterr().err.startswith("错误：")
+    assert not out.exists()
+
+
+def test_export_to_unwritable_path_reports_error(db, tmp_path, capsys):
+    out = tmp_path / "no-such-dir" / "out.csv"
+    assert run(db, "export", str(out)) == 2
     assert capsys.readouterr().err.startswith("错误：")

@@ -10,7 +10,7 @@ import unicodedata
 from contextlib import closing
 from datetime import date, datetime
 
-from ledger import stats, store
+from ledger import exporter, stats, store
 from ledger.errors import LedgerError
 from ledger.money import format_amount, parse_amount
 
@@ -104,6 +104,19 @@ def cmd_stats(args, conn):
     return 0
 
 
+def cmd_export(args, conn):
+    records = store.list_all(conn)
+    # 不给月份表示导出全部，所以只有给了月份才校验和筛选
+    if args.month is not None:
+        records = stats.in_month(records, _parse_month(args.month))
+    try:
+        count = exporter.write_csv(records, args.path)
+    except OSError as error:
+        raise LedgerError(f"无法写入文件 {args.path}：{error.strerror}") from None
+    print(f"已导出 {count} 条记录到 {args.path}")
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="ledger", description="校园记账本：记录和统计日常开销。")
     parser.add_argument(
@@ -128,6 +141,11 @@ def build_parser():
     stats_ = commands.add_parser("stats", help="按月按分类统计")
     stats_.add_argument("-m", "--month", metavar="月份", help="格式 YYYY-MM，默认为本月")
     stats_.set_defaults(func=cmd_stats)
+
+    export = commands.add_parser("export", help="导出 CSV，可以用 Excel 打开")
+    export.add_argument("path", metavar="文件路径")
+    export.add_argument("-m", "--month", metavar="月份", help="格式 YYYY-MM，不填则导出全部")
+    export.set_defaults(func=cmd_export)
 
     return parser
 
