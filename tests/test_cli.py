@@ -122,3 +122,49 @@ def test_list_columns_line_up_with_chinese_text(db, capsys):
         return sum(2 if "\u4e00" <= ch <= "\u9fff" else 1 for ch in prefix)
 
     assert columns_before_amount(rows[0]) == columns_before_amount(rows[1])
+
+
+# ---------- stats ----------
+
+
+def add_december_sample(db):
+    run(db, "add", "12.5", "午饭", "-c", "餐饮", "-d", "2026-12-01")
+    run(db, "add", "12", "晚饭", "-c", "餐饮", "-d", "2026-12-02")
+    run(db, "add", "45", "教材", "-c", "学习", "-d", "2026-12-03")
+    run(db, "add", "8", "奶茶", "-c", "餐饮", "-d", "2026-11-30")
+
+
+def test_stats_prints_total_then_categories_by_amount(db, capsys):
+    add_december_sample(db)
+    capsys.readouterr()
+
+    assert run(db, "stats", "-m", "2026-12") == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "2026-12 共 3 笔，合计 69.50 元"
+    assert [line.split() for line in lines[1:]] == [
+        ["学习", "45.00", "元"],
+        ["餐饮", "24.50", "元"],
+    ]
+
+
+def test_stats_month_without_records(db, capsys):
+    add_december_sample(db)
+    capsys.readouterr()
+
+    assert run(db, "stats", "-m", "2026-10") == 0
+    assert capsys.readouterr().out.strip() == "2026-10 没有记录。"
+
+
+def test_stats_defaults_to_current_month(db, capsys):
+    run(db, "add", "3", "矿泉水")  # 日期默认是今天
+    capsys.readouterr()
+
+    assert run(db, "stats") == 0
+    first_line = capsys.readouterr().out.splitlines()[0]
+    assert first_line.startswith(date.today().strftime("%Y-%m") + " 共 1 笔")
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-00", "2026-1", "202612", "2026-12-01", "abc"])
+def test_stats_rejects_bad_month(db, capsys, month):
+    assert run(db, "stats", "-m", month) == 2
+    assert capsys.readouterr().err.startswith("错误：")
