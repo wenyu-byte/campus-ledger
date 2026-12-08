@@ -1,4 +1,4 @@
-from ledger.stats import in_month, sum_by_month
+from ledger.stats import in_month, sum_by_category, sum_by_month
 from ledger.store import Record
 
 RECORDS = [
@@ -28,3 +28,23 @@ def test_sum_by_month_empty_month():
 
 def test_sum_by_month_no_records_at_all():
     assert sum_by_month([], "2026-12") == 0
+
+
+def test_sum_by_category():
+    assert sum_by_category(RECORDS, "2026-12") == {"学习": 4500, "餐饮": 2450}
+
+
+def test_sum_by_category_is_ordered_by_amount_descending():
+    assert list(sum_by_category(RECORDS, "2026-12")) == ["学习", "餐饮"]
+
+
+def test_sum_by_category_ties_are_ordered_by_name():
+    records = [
+        Record(1, 500, "食堂", "餐饮", "2026-12-01"),
+        Record(2, 500, "公交", "交通", "2026-12-01"),
+    ]
+    assert list(sum_by_category(records, "2026-12")) == ["交通", "餐饮"]
+
+
+def test_sum_by_category_empty_month():
+    assert sum_by_category(RECORDS, "2026-10") == {}
