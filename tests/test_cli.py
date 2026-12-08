@@ -67,3 +67,58 @@ def test_db_path_can_come_from_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("LEDGER_DB", str(path))
     assert main(["add", "1", "测试"]) == 0
     assert path.exists()
+
+
+# ---------- list ----------
+
+
+def test_list_empty(db, capsys):
+    assert run(db, "list") == 0
+    assert capsys.readouterr().out.strip() == "还没有记录。"
+
+
+def test_list_shows_newest_first(db, capsys):
+    run(db, "add", "12.5", "午饭", "-c", "餐饮", "-d", "2026-12-01")
+    run(db, "add", "45", "教材", "-c", "学习", "-d", "2026-12-03")
+    run(db, "add", "12", "晚饭", "-c", "餐饮", "-d", "2026-12-02")
+    capsys.readouterr()
+
+    assert run(db, "list") == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].split() == ["#", "日期", "分类", "金额(元)", "说明"]
+    assert [line.split() for line in lines[1:]] == [
+        ["2", "2026-12-03", "学习", "45.00", "教材"],
+        ["3", "2026-12-02", "餐饮", "12.00", "晚饭"],
+        ["1", "2026-12-01", "餐饮", "12.50", "午饭"],
+    ]
+
+
+def test_list_limit(db, capsys):
+    for day in ("01", "02", "03"):
+        run(db, "add", "1", f"第{day}天", "-d", f"2026-12-{day}")
+    capsys.readouterr()
+
+    assert run(db, "list", "-n", "2") == 0
+    assert len(capsys.readouterr().out.splitlines()) == 3  # 表头 + 2 条
+
+
+@pytest.mark.parametrize("limit", ["0", "-3", "abc", "1.5"])
+def test_list_rejects_bad_limit(db, capsys, limit):
+    assert run(db, "list", "-n", limit) == 2
+    assert capsys.readouterr().err.startswith("错误：")
+
+
+def test_list_columns_line_up_with_chinese_text(db, capsys):
+    # 汉字在终端里占两列：分类无论是两个字还是四个字，金额一列都要对齐
+    run(db, "add", "5", "a", "-c", "餐饮", "-d", "2026-12-01")
+    run(db, "add", "5", "b", "-c", "日常用品", "-d", "2026-12-02")
+    capsys.readouterr()
+
+    run(db, "list")
+    rows = capsys.readouterr().out.splitlines()[1:]
+
+    def columns_before_amount(line):
+        prefix = line[: line.index("5.00")]
+        return sum(2 if "\u4e00" <= ch <= "\u9fff" else 1 for ch in prefix)
+
+    assert columns_before_amount(rows[0]) == columns_before_amount(rows[1])

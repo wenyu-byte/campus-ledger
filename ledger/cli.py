@@ -6,6 +6,7 @@
 import argparse
 import os
 import sys
+import unicodedata
 from contextlib import closing
 from datetime import date, datetime
 
@@ -30,6 +31,27 @@ def _parse_date(text):
     return text
 
 
+def _parse_limit(text):
+    """校验 list 的条数：必须是正整数。"""
+    try:
+        limit = int(text)
+    except ValueError:
+        limit = 0
+    if limit <= 0:
+        raise LedgerError(f"条数必须是正整数：{text}")
+    return limit
+
+
+def _display_width(text):
+    """文本在终端里占几列。一个汉字占两列，所以不能直接用 len()。"""
+    return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
+
+
+def _pad(text, width):
+    """在右边补空格，让文本在终端里占满 width 列。"""
+    return text + " " * max(0, width - _display_width(text))
+
+
 def cmd_add(args, conn):
     amount_cents = parse_amount(args.amount)
     note = args.note.strip()
@@ -41,6 +63,17 @@ def cmd_add(args, conn):
         f"已记录 #{record.id}：{record.date} {record.category} "
         f"{format_amount(record.amount_cents)} 元 {record.note}"
     )
+    return 0
+
+
+def cmd_list(args, conn):
+    records = store.list_recent(conn, _parse_limit(args.limit))
+    if not records:
+        print("还没有记录。")
+        return 0
+    print(f"{'#':>4}  {_pad('日期', 10)}  {_pad('分类', 8)}  金额(元)  说明")
+    for r in records:
+        print(f"{r.id:>4}  {r.date}  {_pad(r.category, 8)}  {format_amount(r.amount_cents):>8}  {r.note}")
     return 0
 
 
@@ -60,6 +93,10 @@ def build_parser():
     add.add_argument("-c", "--category", default=DEFAULT_CATEGORY, metavar="分类", help="默认为“其他”")
     add.add_argument("-d", "--date", metavar="日期", help="格式 YYYY-MM-DD，默认为今天")
     add.set_defaults(func=cmd_add)
+
+    list_ = commands.add_parser("list", help="看最近的记录")
+    list_.add_argument("-n", "--limit", default="10", metavar="条数", help="显示几条，默认 10")
+    list_.set_defaults(func=cmd_list)
 
     return parser
 
