@@ -5,7 +5,6 @@
 
 import argparse
 import os
-import re
 import sys
 import unicodedata
 from contextlib import closing
@@ -36,8 +35,13 @@ def _parse_month(text):
     """校验 YYYY-MM 格式的月份并原样返回；没填时返回本月。"""
     if text is None:
         return date.today().strftime("%Y-%m")
-    if not re.fullmatch(r"\d{4}-\d{2}", text):
-        raise LedgerError(f"月份应写成 YYYY-MM：{text}")
+    try:
+        parsed = datetime.strptime(text, "%Y-%m")
+    except ValueError:
+        parsed = None
+    # 正则只查格式，查不出 2026-13 这种"格式对、月份不存在"的输入，所以按解析结果回写比对
+    if parsed is None or parsed.strftime("%Y-%m") != text:
+        raise LedgerError(f"月份应写成 YYYY-MM，并且是真实存在的月份：{text}")
     return text
 
 
