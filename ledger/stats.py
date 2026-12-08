@@ -12,3 +12,15 @@ def in_month(records, month):
 def sum_by_month(records, month):
     """某个月的总开销，单位是分。该月没有记录时返回 0。"""
     return sum(r.amount_cents for r in in_month(records, month))
+
+
+def sum_by_category(records, month):
+    """某个月里每个分类的开销，单位是分。
+
+    返回字典，按金额从大到小排列，金额相同时按分类名排序。
+    该月没有记录时返回空字典。
+    """
+    totals = {}
+    for r in in_month(records, month):
+        totals[r.category] = totals.get(r.category, 0) + r.amount_cents
+    return dict(sorted(totals.items(), key=lambda item: (-item[1], item[0])))
